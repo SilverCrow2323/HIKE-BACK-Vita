@@ -76,6 +76,7 @@ class VitaPortIntegrityTests(unittest.TestCase):
             self.assertGreaterEqual(len(data), 24, relative)
             self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n", relative)
             self.assertEqual(data[12:16], b"IHDR", relative)
+            self.assertEqual(struct.unpack(">I", data[8:12])[0], 13, relative)
             width, height = struct.unpack(">II", data[16:24])
             self.assertGreater(width, 0, relative)
             self.assertGreater(height, 0, relative)
