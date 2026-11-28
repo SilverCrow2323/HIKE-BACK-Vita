@@ -41,8 +41,5 @@ controller behaviour, runtime boot or gameplay on a physical Vita.
 
 ## Evening package-validation refinement — 2026-11-28
 
-The automated PNG metadata gate now checks the declared IHDR chunk length (13 bytes) in addition to the PNG signature, IHDR marker and non-zero dimensions. This catches malformed package assets that previously passed the shallow header check.
-
-Acceptance remains split:
-- CI must pass the metadata/layout suite on the reviewed branch.
-- A real PS Vita install and visual inspection of all LiveArea assets are still required before a stable release.
+- The metadata suite checks the PNG IHDR chunk length (13 bytes) as well as signature, marker and dimensions. The `metadata-and-layout` workflow passed on the updated branch. This does not certify visual quality or runtime boot on a physical Vita.
+- Workflow evidence: [#46181409300](https://github.com/SilverCrow2323/HIKE-BACK-Vita/actions/runs/46181409300).
