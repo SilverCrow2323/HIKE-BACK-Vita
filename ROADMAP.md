@@ -43,3 +43,12 @@ controller behaviour, runtime boot or gameplay on a physical Vita.
 
 - The metadata suite checks the PNG IHDR chunk length (13 bytes) as well as signature, marker and dimensions. The `metadata-and-layout` workflow passed on the updated branch. This does not certify visual quality or runtime boot on a physical Vita.
 - Workflow evidence: [#46181409300](https://github.com/SilverCrow2323/HIKE-BACK-Vita/actions/runs/46181409300).
+
+
+## SFO metadata parser hardening — 2026-11-29
+
+- [x] Bound the SFO index, key and data tables before decoding metadata.
+- [x] Restrict key terminator searches to the key table and reject duplicate keys instead of silently overwriting an earlier value.
+- [x] Add host regressions for duplicate `TITLE_ID` keys and a key whose NUL terminator exists only beyond the key-table boundary.
+- [ ] Verify the updated Vita-port integrity suite on this PR head.
+- The repository still requires physical PS Vita installation/launch validation; no VPK release or hardware claim is made.
