@@ -124,7 +124,7 @@ def build_sfo(entries):
 
 
 class SfoReaderHardeningTests(unittest.TestCase):
-    def test_sfo_reader_rejects_duplicate_metadata_keys(self, tmp_path=None):
+    def test_sfo_reader_rejects_duplicate_metadata_keys(self):
         from tempfile import TemporaryDirectory
 
         with TemporaryDirectory() as directory:
