@@ -14,20 +14,36 @@ def read_sfo(path: Path) -> dict[str, str]:
     if len(raw) < 20 or raw[:4] != b"\x00PSF":
         raise ValueError("not a valid SFO header")
     key_offset, data_offset, count = struct.unpack_from("<III", raw, 8)
-    if count > 256 or 20 + count * 16 > len(raw):
+    index_end = 20 + count * 16
+    if (
+        count == 0
+        or count > 256
+        or index_end > len(raw)
+        or key_offset < index_end
+        or key_offset > data_offset
+        or data_offset > len(raw)
+    ):
         raise ValueError("invalid SFO index table")
     values: dict[str, str] = {}
     for index in range(count):
         entry = 20 + index * 16
         key_rel, fmt, length, max_length, data_rel = struct.unpack_from("<HHIII", raw, entry)
         key_pos, data_pos = key_offset + key_rel, data_offset + data_rel
-        if key_pos >= len(raw) or data_pos + length > len(raw) or length > max_length:
+        if (
+            key_pos < key_offset
+            or key_pos >= data_offset
+            or data_pos < data_offset
+            or data_pos + length > len(raw)
+            or length > max_length
+        ):
             raise ValueError("SFO entry is outside file bounds")
-        key_end = raw.find(b"\x00", key_pos)
+        key_end = raw.find(bytes((0,)), key_pos, data_offset)
         if key_end < 0:
             raise ValueError("unterminated SFO key")
         key = raw[key_pos:key_end].decode("utf-8")
-        payload = raw[data_pos:data_pos + length].split(b"\x00", 1)[0]
+        if key in values:
+            raise ValueError("duplicate SFO key: " + key)
+        payload = raw[data_pos:data_pos + length].split(bytes((0,)), 1)[0]
         values[key] = payload.decode("utf-8") if fmt == 0x0204 else payload.hex()
     return values
 
@@ -84,3 +100,47 @@ class VitaPortIntegrityTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def build_sfo(entries):
+    keys = [key.encode("ascii") + bytes((0,)) for key, _value in entries]
+    values = [value.encode("ascii") + bytes((0,)) for _key, value in entries]
+    key_offset = 20 + 16 * len(entries)
+    data_offset = key_offset + sum(len(key) for key in keys)
+    index = []
+    key_cursor = 0
+    data_cursor = 0
+    for key, value in zip(keys, values):
+        index.append(struct.pack("<HHIII", key_cursor, 0x0204, len(value), len(value), data_cursor))
+        key_cursor += len(key)
+        data_cursor += len(value)
+    return (
+        bytes((0,)) + b"PSF"
+        + struct.pack("<IIII", 0x00000101, key_offset, data_offset, len(entries))
+        + b"".join(index)
+        + b"".join(keys)
+        + b"".join(values)
+    )
+
+
+class SfoReaderHardeningTests(unittest.TestCase):
+    def test_sfo_reader_rejects_duplicate_metadata_keys(self, tmp_path=None):
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "duplicate.sfo"
+            path.write_bytes(build_sfo([("TITLE_ID", EXPECTED_TITLE_ID), ("TITLE_ID", EXPECTED_TITLE_ID)]))
+            with self.assertRaisesRegex(ValueError, "duplicate SFO key"):
+                read_sfo(path)
+
+    def test_sfo_reader_rejects_key_terminators_outside_the_key_table(self):
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory() as directory:
+            raw = bytearray(build_sfo([("TITLE_ID", EXPECTED_TITLE_ID)]))
+            data_offset = struct.unpack_from("<I", raw, 12)[0]
+            raw[data_offset - 1] = ord("X")
+            path = Path(directory) / "unterminated-key.sfo"
+            path.write_bytes(raw)
+            with self.assertRaisesRegex(ValueError, "unterminated SFO key"):
+                read_sfo(path)
