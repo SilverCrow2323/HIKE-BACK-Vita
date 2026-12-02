@@ -1,6 +1,7 @@
 """Offline integrity checks for this Vita port's tracked package metadata."""
 from pathlib import Path
 import struct
+import zlib
 import unittest
 import xml.etree.ElementTree as ET
 
@@ -80,26 +81,38 @@ class VitaPortIntegrityTests(unittest.TestCase):
             self.assertNotIn("\\", filename, tag)
             self.assertTrue((contents / filename).is_file(), filename)
 
-    def test_livearea_png_headers_have_positive_dimensions(self):
+    def test_livearea_png_headers_have_valid_crc_and_fields(self):
         relative_files = (
             "icon0.png",
             "pic0.png",
             "livearea/contents/bg.png",
             "livearea/contents/startup.png",
         )
+        valid_depths = {
+            0: {1, 2, 4, 8, 16},
+            2: {8, 16},
+            3: {1, 2, 4, 8},
+            4: {8, 16},
+            6: {8, 16},
+        }
         for relative in relative_files:
             data = (SCE_SYS / relative).read_bytes()
-            self.assertGreaterEqual(len(data), 24, relative)
+            self.assertGreaterEqual(len(data), 33, relative)
             self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n", relative)
             self.assertEqual(data[12:16], b"IHDR", relative)
             self.assertEqual(struct.unpack(">I", data[8:12])[0], 13, relative)
+            self.assertEqual(zlib.crc32(data[12:29]) & 0xFFFFFFFF, struct.unpack(">I", data[29:33])[0], relative)
             width, height = struct.unpack(">II", data[16:24])
+            bit_depth, color_type, compression, filter_method, interlace = data[24:29]
             self.assertGreater(width, 0, relative)
             self.assertGreater(height, 0, relative)
-
-
-if __name__ == "__main__":
-    unittest.main()
+            self.assertLessEqual(width, 0x7FFFFFFF, relative)
+            self.assertLessEqual(height, 0x7FFFFFFF, relative)
+            self.assertIn(color_type, valid_depths, relative)
+            self.assertIn(bit_depth, valid_depths[color_type], relative)
+            self.assertEqual(compression, 0, relative)
+            self.assertEqual(filter_method, 0, relative)
+            self.assertIn(interlace, (0, 1), relative)
 
 
 def build_sfo(entries):
@@ -144,3 +157,6 @@ class SfoReaderHardeningTests(unittest.TestCase):
             path.write_bytes(raw)
             with self.assertRaisesRegex(ValueError, "unterminated SFO key"):
                 read_sfo(path)
+
+if __name__ == "__main__":
+    unittest.main()
